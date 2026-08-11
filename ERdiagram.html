@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CivicTrack ER Diagram</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: #f8fafc;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 40px;
+            margin: 0;
+        }
+        h1 {
+            color: #1e293b;
+            margin-bottom: 30px;
+        }
+        .diagram-container {
+            background-color: white;
+            padding: 40px;
+            border-radius: 16px;
+            box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+            width: 100%;
+            max-width: 1000px;
+            overflow-x: auto;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>CivicTrack Database ER Diagram</h1>
+    
+    <div class="diagram-container">
+        <pre class="mermaid">
+            flowchart TD
+                %% ENTITIES (Rectangles)
+                Citizen[Citizen]
+                Complaint[Complaint]
+                Department[Department]
+                Officer[Officer]
+
+                %% RELATIONSHIPS (Diamonds)
+                Submits{Submits}
+                Handles{Handles}
+                Employs{Employs}
+
+                %% ENTITY-RELATIONSHIP CONNECTIONS
+                Citizen ---|1| Submits
+                Submits ---|Many| Complaint
+
+                Department ---|1| Handles
+                Handles ---|Many| Complaint
+
+                Department ---|1| Employs
+                Employs ---|Many| Officer
+
+                %% CITIZEN ATTRIBUTES (Ovals)
+                c_id([CitizenID]) --- Citizen
+                c_name([FullName]) --- Citizen
+                c_phone([PhoneNumber]) --- Citizen
+
+                %% COMPLAINT ATTRIBUTES (Ovals)
+                co_id([ComplaintID]) --- Complaint
+                co_cat([Category]) --- Complaint
+                co_urg([UrgencyLevel]) --- Complaint
+                co_stat([Status]) --- Complaint
+
+                %% DEPARTMENT ATTRIBUTES (Ovals)
+                d_id([DepartmentID]) --- Department
+                d_name([DepartmentName]) --- Department
+
+                %% OFFICER ATTRIBUTES (Ovals)
+                o_id([OfficerID]) --- Officer
+                o_name([OfficerName]) --- Officer
+        </pre>
+    </div>
+
+    <script type="module">
+        import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
+        mermaid.initialize({ startOnLoad: true, theme: 'default' });
+    </script>
+
+</body>
+</html>
