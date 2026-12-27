@@ -150,11 +150,11 @@ export default function CreateComplaint() {
             <div>
               <label className="block text-sm font-semibold text-slate-700 mb-2">Related Department <span className="text-red-500">*</span></label>
               <select required value={departmentId} onChange={(e) => setDepartmentId(e.target.value)} className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 outline-none focus:ring-2 focus:ring-blue-500/20">
-                <option value="1">Municipal Corporation (Sanitation & Roads)</option>
-                <option value="2">Electricity Board (Power & Utilities)</option>
-                <option value="3">Water Supply & Sewerage Board</option>
-                <option value="4">Traffic Police & Transport</option>
-                <option value="5">Public Works Department (PWD)</option>
+                <option value="1">Sanitation & Waste</option>
+                <option value="2">Electricity & Streetlights</option>
+                <option value="3">Water Supply & Drainage</option>
+                <option value="4">Public Safety & General</option>
+                <option value="5">Roads & Infrastructure</option>
               </select>
             </div>
 

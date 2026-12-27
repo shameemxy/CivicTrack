@@ -38,3 +38,7 @@ coverage/
 .venv/
 __pycache__/
 *.pyc
+
+# Local run guide and demo logins
+HowToRun.md
+seed-credentials.local.json
