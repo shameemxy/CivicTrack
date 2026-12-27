@@ -12,6 +12,7 @@ import re
 from typing import NamedTuple
 
 THRESHOLDS = (("Critical", 80), ("High", 50), ("Medium", 25))  # below 25 is Low
+UNMATCHED = 25       # no rule fits: Medium, so an unusual emergency is not buried in the Low queue
 DANGER = 80          # an issue this heavy is a danger to life and cannot be softened
 SOFTENER_PENALTY = 15
 MAX_INPUT = 20000
@@ -23,13 +24,14 @@ MAX_INPUT = 20000
 # Patterns avoid nested repetition so matching stays linear on hostile input.
 RULES = [
     # kind        weight  label                              pattern
-    ("hazard",     95, "electrocution or electric shock",    r"electrocut(?:ed|ion|ing)?|electric(?:al)? shocks?"),
+    ("hazard",     95, "electrocution or electric shock",    r"electrocut(?:ed|ion|ing)?|electric(?:al)? shocks?|(?:giving|getting|got|gives) (?:a |an )?(?:electric )?shocks?|current (?:is )?(?:leaking|leakage|passing)"),
     ("hazard",     95, "drowning",                           r"drown(?:ed|ing|s)?"),
-    ("hazard",     95, "person trapped",                     r"(?:person|people|man|woman|child|children|boy|girl|worker|someone|somebody|resident)s? (?:is |are |was |were |got )?(?:trapped|buried)|(?:trapped|buried) (?:inside|under|beneath)"),
-    ("hazard",     90, "live, fallen or hanging power line", r"live (?:electric(?:al|ity)? |power )?(?:wires?|cables?)|(?:fallen|hanging|dangling|snapped|exposed|naked|open) (?:electric(?:al|ity)? |power )?(?:wires?|cables?)|(?:wires?|cables?|power lines?) (?:is |are |has |have )?(?:hanging|dangling|fallen|snapped|sparking|exposed)|(?:fallen|snapped) power lines?|(?:wires?|cables?) (?:is |are )?(?:lying|on (?:the )?(?:road|ground|street|footpath))|(?:fell|fallen) on (?:the )?(?:power|electric(?:ity)?) (?:lines?|wires?)"),
-    ("hazard",     90, "gas leak",                           r"gas (?:is |cylinder )?leak(?:s|ed|ing|age)?|leaking gas|smell of gas"),
+    ("hazard",     95, "person trapped",                     r"(?:person|people|man|woman|child|children|boy|girl|worker|someone|somebody|resident)s? (?:is |are |was |were |got )?(?:trapped|buried)|(?:trapped|buried) (?:inside|under|beneath)|stuck (?:in|inside) (?:the |a )?(?:lift|elevator|well|borewell|debris)"),
+    ("hazard",     90, "live, fallen or hanging power line", r"live (?:electric(?:al|ity)? |power )?(?:wires?|cables?)|(?:fallen|hanging|dangling|snapped|exposed|naked|open) (?:electric(?:al|ity)? |power )?(?:wires?|cables?)|(?:wires?|cables?|power lines?) (?:is |are |has |have )?(?:hanging|dangling|fallen|snapped|sparking|exposed)|(?:fallen|snapped) power lines?|(?:wires?|cables?) (?:is |are )?(?:lying|on (?:the )?(?:road|ground|street|footpath))|(?:wires?|cables?) (?:has |have )?(?:fell|broke|came down|touching)|(?:fell|fallen) on (?:the )?(?:power|electric(?:ity)?) (?:lines?|wires?)"),
+    ("hazard",     90, "gas leak",                           r"gas (?:is |cylinder )?leak(?:s|ed|ing|age)?|leaking gas|smell of (?:lpg|cooking gas|gas)|(?:lpg|gas) (?:smell|leak(?:s|ed|ing|age)?)"),
+    ("hazard",     90, "explosion or blast",                 r"explo(?:de|ded|des|ding|sions?)|blasts?|(?:transformer|cylinder|boiler) (?:has |had )?burst"),
     ("hazard",     85, "fire",                               r"(?:fires?(?! ?(?:station|department|brigade|engine|hydrant|extinguisher|cracker|safety|service))|ablaze|in flames)"),
-    ("hazard",     85, "collapse or falling structure",      r"collaps(?:e|ed|es|ing)|caved in|(?:wall|roof|building|bridge|slab) (?:has |had )?(?:fell|fallen)|(?:wall|roof|building|bridge|slab) (?:is )?(?:about|going) to (?:fall|cave)"),
+    ("hazard",     85, "collapse or falling structure",      r"collaps(?:e|ed|es|ing)|caved in|(?:wall|roof|building|bridge|slab) (?:has |had )?(?:fell|fallen)|(?:wall|roof|building|bridge|slab) (?:is )?(?:about|going) to (?:fall|cave)|(?:wall|roof|building|bridge|slab) (?:may|might|could|can|will) (?:fall|cave)"),
     ("hazard",     80, "sparking or short circuit",          r"spark(?:s|ed|ing)|short[- ]circuit"),
     ("hazard",     70, "injury or death",                    r"injur(?:y|ies|ed)|died|deaths?|killed|bleeding|hurt|fatal"),
     ("hazard",     60, "burning or smoke",                   r"burning|smoke"),
@@ -51,7 +53,7 @@ RULES = [
     ("issue",      30, "streetlight fault",                  r"street ?(?:light|lamp)s?"),
     ("issue",      30, "water supply or leak",               r"water (?:supply|leak(?:s|ing|age)?|pressure)|leaking (?:water|pipe)s?"),
     ("issue",      25, "nuisance or obstruction",            r"bad smell|stench|foul smell|encroachment|illegal(?:ly)? park(?:ed|ing)|footpath|stray (?:dogs?|cattle)"),
-    ("issue",      10, "routine upkeep or request",          r"paint(?:ing)?|sign ?boards?|bench(?:es)?|grass|park|noise|suggestion"),
+    ("issue",      10, "routine upkeep or request",          r"paint(?:ing)?|sign ?boards?|bench(?:es)?|grass|park|noise|suggestion|timings?|enquiry"),
 
     ("vulnerable", 15, "children, elderly or patients",      r"child(?:ren)?|kids?|students?|elderly|senior citizens?|old (?:people|man|woman)|pregnant|disabled|patients?|infants?|bab(?:y|ies)"),
     ("vulnerable", 15, "near a school or hospital",          r"schools?|hospitals?|clinics?|anganwadi|colleges?"),
@@ -106,10 +108,12 @@ def classify(description, category=None, location=None):
     # Location and category only add context; they never create a hazard on their own.
     context = f"{_normalise(location)} . {_normalise(category)}"
 
-    issues, bonuses, softened = [], {}, False
+    issues, bonuses, softened, ruled_out = [], {}, False, False
     for kind, weight, label, regex in _COMPILED:
         if kind == "hazard":
-            found = any(not _negated(text, m.start()) for m in regex.finditer(text))
+            mentions = [_negated(text, m.start()) for m in regex.finditer(text)]
+            found = not all(mentions)
+            ruled_out = ruled_out or (bool(mentions) and not found)
         elif kind in ("vulnerable", "scale"):
             found = any(not _negated(text, m.start()) for m in regex.finditer(text)) or regex.search(context)
         else:
@@ -131,9 +135,15 @@ def classify(description, category=None, location=None):
         score -= SOFTENER_PENALTY
     score = max(0, min(100, score))
 
+    unknown = not issues and not ruled_out
+    if unknown:
+        score = max(score, UNMATCHED)
+
     priority = next((name for name, floor in THRESHOLDS if score >= floor), "Low")
     matched = [label for _, label in issues[:3]] + [label for _, label in bonuses.values()]
     if softened:
         matched.append("described as minor")
-    reason = f"Matched: {', '.join(matched)}." if matched else "No severity keywords matched; routine queue."
+    reason = f"Matched: {', '.join(matched)}." if matched else "No active hazard described."
+    if unknown:
+        reason = "No known issue recognised, please check manually."
     return Result(priority, score, reason)

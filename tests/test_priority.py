@@ -24,7 +24,17 @@ class PriorityTests(unittest.TestCase):
             "The transformer is sparking badly",
             "A child was injured after falling near the bus stop",
             "Open manhole right outside the school gate",
+            "Strong smell of LPG in the whole apartment",
+            "Transformer blast near the bus stand",
+            "Electric wire fell on the road and is touching a puddle",
+            "The iron pole is giving shock when it rains",
+            "Old woman stuck in the lift for an hour",
+            "The compound wall may fall any time",
         )
+
+    def test_unrecognised_text_is_not_buried(self):
+        self.check("Medium", "Something strange is happening behind the depot, please come")
+        self.assertIn("check manually", classify("Something strange is happening behind the depot").reason)
 
     def test_high(self):
         self.check(
