@@ -1,41 +1,43 @@
-import React from 'react';
-import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
-
-// Auth Pages
-import Login from './pages/auth/Login';
+import { BrowserRouter as Router, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { useEffect } from 'react';
 import AdminLogin from './pages/auth/AdminLogin';
+import Login from './pages/auth/Login';
 import Signup from './pages/auth/Signup';
-
-// Application Pages
-import CitizenDashboard from './pages/dashboards/CitizenDashboard';
+import ComplaintDetail from './pages/complaints/ComplaintDetail';
 import CreateComplaint from './pages/complaints/CreateComplaint';
-import DeptDashboard from './pages/dashboards/DeptDashboard';
 import AdminDashboard from './pages/dashboards/AdminDashboard';
+import CitizenDashboard from './pages/dashboards/CitizenDashboard';
+import DeptDashboard from './pages/dashboards/DeptDashboard';
+import Home from './pages/public/Home';
+import PhotoCredits from './pages/public/PhotoCredits';
+import Report from './pages/public/Report';
+
+function ScrollToTop() {
+  const { pathname } = useLocation();
+  useEffect(() => { window.scrollTo({ top: 0, behavior: 'instant' }); }, [pathname]);
+  return null;
+}
 
 export default function App() {
   return (
     <Router>
-      <div className="min-h-screen bg-slate-50 font-sans text-slate-800">
-        <Routes>
-          {/* Public Auth Routes */}
-          <Route path="/login" element={<Login />} />
-          <Route path="/signup" element={<Signup />} />
-          
-          {/* Admin Auth Route */}
-          <Route path="/admin" element={<AdminLogin />} />
-          
-          {/* Citizen Routes */}
-          <Route path="/citizen" element={<CitizenDashboard />} />
-          <Route path="/complaints/new" element={<CreateComplaint />} />
-          
-          {/* Staff Routes */}
-          <Route path="/dept" element={<DeptDashboard />} />
-          <Route path="/admin/dashboard" element={<AdminDashboard />} />
+      <ScrollToTop />
+      <Routes>
+        <Route path="/" element={<Home />} />
+        <Route path="/reports/:id" element={<Report />} />
+        <Route path="/photo-credits" element={<PhotoCredits />} />
 
-          {/* Default Route */}
-          <Route path="/" element={<Login />} />
-        </Routes>
-      </div>
+        <Route path="/login" element={<Login />} />
+        <Route path="/signup" element={<Signup />} />
+        <Route path="/admin" element={<AdminLogin />} />
+
+        <Route path="/citizen" element={<CitizenDashboard />} />
+        <Route path="/complaints/new" element={<CreateComplaint />} />
+        <Route path="/complaints/:id" element={<ComplaintDetail />} />
+        <Route path="/dept" element={<DeptDashboard />} />
+        <Route path="/admin/dashboard" element={<AdminDashboard />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
     </Router>
   );
 }

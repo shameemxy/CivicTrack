@@ -1,0 +1,167 @@
+[
+ {
+  "department": "Electricity & Streetlights",
+  "photo": "fallen-wire",
+  "location": "Kankanady Market Road, near the bus shelter",
+  "description": "A live wire has fallen on the footpath and it is sparking. People are walking around it.",
+  "status": "In Progress",
+  "filedDaysAgo": 0.3,
+  "updatedDaysAgo": 0.2,
+  "priority": "Critical",
+  "reason": "Matched: live, fallen or hanging power line, sparking or short circuit, nuisance or obstruction."
+ },
+ {
+  "department": "Water Supply & Drainage",
+  "photo": "flooded-street",
+  "location": "Kodialbail, road behind the government school",
+  "description": "The whole street is flooded after last night's rain and autos are stalling in the water. Children wade through it to reach school.",
+  "status": "Assigned",
+  "filedDaysAgo": 0.8,
+  "updatedDaysAgo": 0.5,
+  "priority": "Critical",
+  "reason": "Matched: flooding or waterlogging, children, elderly or patients, affects many people."
+ },
+ {
+  "department": "Water Supply & Drainage",
+  "photo": "waterlogged-lane",
+  "location": "Bejai Church Road, 2nd Cross",
+  "description": "Sewage is overflowing from the manhole and flowing into the houses on this lane.",
+  "status": "Submitted",
+  "filedDaysAgo": 1.1,
+  "updatedDaysAgo": 1.1,
+  "priority": "High",
+  "reason": "Matched: sewage overflow."
+ },
+ {
+  "department": "Public Safety & General",
+  "photo": "broken-swing",
+  "location": "Kadri Park, children's play area",
+  "description": "One swing is broken and hangs by a single chain. A child was hurt on it yesterday evening.",
+  "status": "Assigned",
+  "filedDaysAgo": 1.6,
+  "updatedDaysAgo": 1.0,
+  "priority": "Critical",
+  "reason": "Matched: injury or death, children, elderly or patients."
+ },
+ {
+  "department": "Sanitation & Waste",
+  "photo": "garbage-wall",
+  "location": "Urwa Store, behind the vegetable market",
+  "description": "Garbage has not been collected for five days and it smells very bad.",
+  "status": "Submitted",
+  "filedDaysAgo": 2.2,
+  "updatedDaysAgo": 2.2,
+  "priority": "Medium",
+  "reason": "Matched: garbage or waste, ongoing for a long time."
+ },
+ {
+  "department": "Electricity & Streetlights",
+  "photo": "leaning-pole",
+  "location": "Airport Road, below Maryhill",
+  "description": "An electric pole is leaning over the road since the storm. The wires are hanging low above the traffic.",
+  "status": "In Progress",
+  "filedDaysAgo": 2.9,
+  "updatedDaysAgo": 2.1,
+  "priority": "Critical",
+  "reason": "Matched: live, fallen or hanging power line, damaged electric pole."
+ },
+ {
+  "department": "Roads & Infrastructure",
+  "photo": "potholes-junction",
+  "location": "Pumpwell Circle, service road",
+  "description": "There is a large pothole in the middle of the road. Two-wheelers swerve to avoid it.",
+  "status": "In Progress",
+  "filedDaysAgo": 3.4,
+  "updatedDaysAgo": 1.4,
+  "priority": "Medium",
+  "reason": "Matched: pothole or damaged road."
+ },
+ {
+  "department": "Sanitation & Waste",
+  "photo": "open-drain",
+  "location": "State Bank, fish market lane",
+  "description": "Plastic waste is dumped in the open drain and the stagnant water is full of mosquitoes.",
+  "status": "Submitted",
+  "filedDaysAgo": 3.9,
+  "updatedDaysAgo": 3.9,
+  "priority": "High",
+  "reason": "Matched: open manhole or uncovered pit, drainage problem, garbage or waste."
+ },
+ {
+  "department": "Water Supply & Drainage",
+  "photo": "water-main-break",
+  "location": "Bendoorwell, main road",
+  "description": "A burst water pipe has broken through the road and a truck is stuck in the hole. Water has been running since morning.",
+  "status": "Resolved",
+  "filedDaysAgo": 7.4,
+  "updatedDaysAgo": 5.2,
+  "priority": "High",
+  "reason": "Matched: burst pipe."
+ },
+ {
+  "department": "Roads & Infrastructure",
+  "photo": "broken-road-edge",
+  "location": "Lalbagh, road beside the bus depot",
+  "description": "The damaged road edge has crumbled for about ten metres and scooters slip on the loose stones.",
+  "status": "Assigned",
+  "filedDaysAgo": 5.3,
+  "updatedDaysAgo": 4.1,
+  "priority": "Medium",
+  "reason": "Matched: pothole or damaged road."
+ },
+ {
+  "department": "Public Safety & General",
+  "photo": "faded-bench",
+  "location": "Kadri Park, east gate",
+  "description": "The paint on the park bench is peeling and the bench needs a fresh coat.",
+  "status": "Resolved",
+  "filedDaysAgo": 13.2,
+  "updatedDaysAgo": 6.3,
+  "priority": "Low",
+  "reason": "Matched: routine upkeep or request."
+ },
+ {
+  "department": "Public Safety & General",
+  "photo": "fallen-tree",
+  "location": "Balmatta Road, near the parking entrance",
+  "description": "A fallen tree is blocking half the road after the storm and buses cannot pass.",
+  "status": "Resolved",
+  "filedDaysAgo": 9.6,
+  "updatedDaysAgo": 9.1,
+  "priority": "High",
+  "reason": "Matched: fallen tree."
+ },
+ {
+  "department": "Electricity & Streetlights",
+  "photo": "broken-streetlight",
+  "location": "Falnir Road, opposite the pharmacy",
+  "description": "The streetlight has not been working for a week and the road is dark at night.",
+  "status": "Resolved",
+  "filedDaysAgo": 15.1,
+  "updatedDaysAgo": 11.4,
+  "priority": "Medium",
+  "reason": "Matched: streetlight fault, ongoing for a long time."
+ },
+ {
+  "department": "Sanitation & Waste",
+  "photo": "overflowing-bins",
+  "location": "Hampankatta, food street",
+  "description": "The bins overflow every weekend and dogs drag the garbage across the road.",
+  "status": "Resolved",
+  "filedDaysAgo": 17.8,
+  "updatedDaysAgo": 15.9,
+  "priority": "Medium",
+  "reason": "Matched: garbage or waste."
+ },
+ {
+  "department": "Roads & Infrastructure",
+  "photo": "pothole-close",
+  "location": "Attavar, near the hospital gate",
+  "description": "The potholes filled last year have opened up again and patients in autos feel every one of them.",
+  "status": "Resolved",
+  "filedDaysAgo": 21.5,
+  "updatedDaysAgo": 14.7,
+  "priority": "Medium",
+  "reason": "Matched: pothole or damaged road, children, elderly or patients."
+ }
+]

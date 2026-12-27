@@ -59,7 +59,7 @@ class ComplaintIn(Body):
 
 
 class StatusIn(Body):
-    status: Literal["In Progress", "Resolved", "Rejected"]
+    status: Literal["Assigned", "In Progress", "Resolved", "Rejected"]
 
 
 def profile(user=Depends(current_user)):
@@ -91,6 +91,11 @@ def scope(me):
     if me["role"] == "officer":
         return "c.department_id = %s", (me["department_id"],)
     return "c.citizen_id = %s", (me["user_id"],)
+
+
+def shown_status(status, submitted_at, updated_at):
+    """A submitted complaint that its department has since accepted reads as Assigned."""
+    return "Assigned" if status == "Submitted" and updated_at > submitted_at else status
 
 
 def public_profile(me):
@@ -150,8 +155,9 @@ def list_complaints(me=Depends(profile)):
             "Description": row["description"],
             "UrgencyLevel": row["priority"],
             "PriorityReason": row["priority_reason"],
-            "Status": row["status"],
+            "Status": shown_status(row["status"], row["submitted_at"], row["updated_at"]),
             "SubmissionDate": row["submitted_at"],
+            "UpdatedAt": row["updated_at"],
             "HasPhoto": row["has_photo"],
             "Departments": {"DepartmentName": row["department_name"]},
             "Citizens": {"FullName": row["full_name"], "PhoneNumber": row["phone"]},
@@ -232,10 +238,13 @@ def get_photo(complaint_id: int, me=Depends(profile)):
 @app.patch("/api/complaints/{complaint_id}")
 def update_status(complaint_id: int, body: StatusIn, me=Depends(require("officer", "admin"))):
     where, params = scope(me)
+    # Accepting a complaint only moves its update time, so it applies to new ones alone.
+    accepting = body.status == "Assigned"
+    guard = " AND c.status = 'Submitted'" if accepting else ""
     with connection() as conn:
         row = conn.execute(
-            f"UPDATE complaints c SET status = %s, updated_at = now() WHERE c.id = %s AND {where} RETURNING c.id",
-            (body.status, complaint_id, *params),
+            f"UPDATE complaints c SET status = %s, updated_at = now() WHERE c.id = %s AND {where}{guard} RETURNING c.id",
+            ("Submitted" if accepting else body.status, complaint_id, *params),
         ).fetchone()
     if not row:
         raise HTTPException(404, "Complaint not found")

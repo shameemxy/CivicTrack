@@ -1,115 +1,57 @@
-import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { signInAs } from '../../lib/api';
+import { Button } from '../../ui';
+import AuthFrame, { Field } from './AuthFrame';
 
 export default function Login() {
-  const [isCitizen, setIsCitizen] = useState(true);
+  const [params, setParams] = useSearchParams();
+  const isCitizen = params.get('role') !== 'officer';
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
-  const [errorMsg, setErrorMsg] = useState(''); // New on-screen error state
+  const [errorMsg, setErrorMsg] = useState('');
   const navigate = useNavigate();
 
-  const handleLogin = async (e) => {
-    e.preventDefault(); // Strictly prevent page reload
+  const handleLogin = async (event) => {
+    event.preventDefault();
     setLoading(true);
     setErrorMsg('');
-
     try {
       // The server checks the role; the tab only chooses which portal to open.
       await signInAs(isCitizen ? 'citizen' : 'officer', identifier.trim(), password);
       navigate(isCitizen ? '/citizen' : '/dept');
     } catch (error) {
-      console.error("Login Failed:", error.message);
-      setErrorMsg(error.message); // Display error on the UI, not in a hidden alert
+      setErrorMsg(error.message);
     } finally {
       setLoading(false);
     }
   };
 
-  // Helper to safely switch tabs and clear inputs/errors
   const switchTab = (toCitizen) => {
-    setIsCitizen(toCitizen);
+    setParams(toCitizen ? {} : { role: 'officer' }, { replace: true });
     setIdentifier('');
     setPassword('');
     setErrorMsg('');
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4 font-sans relative">
-      <div className="absolute top-0 left-0 w-full h-96 bg-blue-600/5 rounded-b-[100px] pointer-events-none"></div>
-      
-      <div className="w-full max-w-md bg-white/80 backdrop-blur-md rounded-3xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-slate-100 p-8 relative z-10">
-        <div className="text-center mb-8">
-          <h1 className="text-3xl font-bold text-slate-800 mb-2 tracking-tight">🏛️ CivicTrack</h1>
-          <p className="text-slate-500 text-sm">National Grievance Portal</p>
-        </div>
-
-        {/* Toggle Switch (Explicitly type="button" to prevent form submits) */}
-        <div className="flex bg-slate-100 p-1 rounded-xl mb-6">
-          <button 
-            type="button" 
-            onClick={() => switchTab(true)} 
-            className={`flex-1 py-2 text-sm font-medium rounded-lg transition-all ${isCitizen ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
-          >
-            Citizen
-          </button>
-          <button 
-            type="button" 
-            onClick={() => switchTab(false)} 
-            className={`flex-1 py-2 text-sm font-medium rounded-lg transition-all ${!isCitizen ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
-          >
-            Officer
-          </button>
-        </div>
-
-        {/* Dynamic Error Display */}
-        {errorMsg && (
-          <div className="mb-4 p-3 bg-red-50 border border-red-200 text-red-600 text-sm font-medium rounded-lg text-center">
-            {errorMsg}
-          </div>
-        )}
-
-        <form onSubmit={handleLogin} className="space-y-4">
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1.5">
-              {isCitizen ? 'Email' : 'Officer Email'}
-            </label>
-            <input 
-              required 
-              type="email" 
-              className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all text-slate-800" 
-              value={identifier} 
-              onChange={e => setIdentifier(e.target.value)} 
-              placeholder={isCitizen ? "Enter registered email" : "e.g., officer@dept.gov.in"} 
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1.5">Password</label>
-            <input 
-              required 
-              type="password" 
-              className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all text-slate-800" 
-              value={password} 
-              onChange={e => setPassword(e.target.value)} 
-            />
-          </div>
-          
-          <button 
-            type="submit" 
-            disabled={loading} 
-            className="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium py-3 rounded-xl mt-4 transition-all shadow-lg shadow-blue-600/20 disabled:opacity-50"
-          >
-            {loading ? 'Authenticating...' : 'Sign In'}
-          </button>
-        </form>
-
-        {isCitizen && (
-          <div className="mt-8 text-center text-sm text-slate-500">
-            Don't have an account? <Link to="/signup" className="text-blue-600 font-medium hover:underline">Register here</Link>
-          </div>
-        )}
+    <AuthFrame
+      title={isCitizen ? 'Sign in to your complaints' : 'Sign in to your department'}
+      note={isCitizen ? 'File a new one or see how the others are going.' : 'Your queue opens with the most dangerous complaint first.'}
+      photo={isCitizen ? 'flooded-street' : 'line-crew'}
+      lines={isCitizen ? ['Tell the city what is broken', 'It reaches the right department at once.'] : ['The crew sees what you see', 'Photo, place and priority on one card.']}
+      error={errorMsg} onSubmit={handleLogin}
+      after={isCitizen && <p>New here? <Link to="/signup" className="inline-flex min-h-8 items-center font-bold text-link hover:underline">Create an account</Link></p>}
+    >
+      <div role="group" aria-label="Who is signing in" className="grid grid-cols-2 gap-1 rounded-full bg-peach p-1">
+        {[['Citizen', true], ['Officer', false]].map(([name, value]) => (
+          <button key={name} type="button" aria-pressed={isCitizen === value} onClick={() => switchTab(value)} className={`press min-h-11 rounded-full text-[15px] font-semibold ${isCitizen === value ? 'bg-ink text-white' : 'hover:bg-white/60'}`}>{name}</button>
+        ))}
       </div>
-    </div>
+      <Field label="Email" type="email" autoComplete="username" value={identifier} onChange={(event) => setIdentifier(event.target.value)} />
+      <Field label="Password" type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} />
+      <Button type="submit" disabled={loading} className="w-full">{loading ? 'Signing in' : 'Sign in'}</Button>
+    </AuthFrame>
   );
 }

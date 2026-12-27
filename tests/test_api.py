@@ -2,6 +2,7 @@
 import os
 import time
 import unittest
+from datetime import datetime
 from unittest import mock
 from uuid import uuid4
 
@@ -10,7 +11,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi.testclient import TestClient
 
 from api._lib import auth
-from api.index import ComplaintIn, ProfileIn, app, image_type, scope
+from api.index import ComplaintIn, ProfileIn, StatusIn, app, image_type, scope, shown_status
 
 ORIGIN = "https://auth.example.test"
 KEY = Ed25519PrivateKey.generate()
@@ -54,6 +55,13 @@ class ApiTests(unittest.TestCase):
         response = self.preview(token())
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["priority"], "Critical")
+
+    def test_assigned_is_a_submitted_complaint_the_department_accepted(self):
+        filed, later = datetime(2026, 1, 1), datetime(2026, 1, 2)
+        self.assertEqual(shown_status("Submitted", filed, filed), "Submitted")
+        self.assertEqual(shown_status("Submitted", filed, later), "Assigned")
+        self.assertEqual(shown_status("Resolved", filed, later), "Resolved")
+        self.assertEqual(StatusIn(status="Assigned").status, "Assigned")
 
     def test_small_clock_drift_is_tolerated(self):
         self.assertEqual(self.preview(token(iat=int(time.time()) + 180)).status_code, 200)

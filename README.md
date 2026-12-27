@@ -33,6 +33,25 @@ python scripts/grant_role.py --email admin@example.com --role admin
 
 Admins sign in at `/admin`.
 
+## Pages
+
+| Path | Who | What |
+|---|---|---|
+| `/` | Everyone | What the portal does and 15 sample complaints with photos |
+| `/citizen`, `/complaints/new` | Citizen | Own complaints, file a new one with a live priority preview |
+| `/dept` | Officer | Dispatch board for one department: Submitted, Assigned, In progress, Resolved |
+| `/admin/dashboard` | Admin | Load by department, weekly totals, time to resolve, every complaint |
+| `/complaints/:id` | Signed in | Photo, matched priority rules and progress |
+
+"Assigned" is a submitted complaint that its department has accepted. It is derived from the update time, so it needs no
+extra column.
+
+`scripts/seed_roles.py` creates demo accounts and the sample complaints. It is safe to run again. The public page shows
+the same samples from `src/data/showcase.json` (built by `scripts/showcase.py`), never real citizens' reports.
+
+Photos in `public/images/civic/` are free-licensed. Authors and licences are listed at `/photo-credits` and in
+`src/data/photo-credits.json`.
+
 ## Priority rules
 
 Each rule in `RULES` has a weight and a plain label. The score is the strongest issue, plus a little for each extra

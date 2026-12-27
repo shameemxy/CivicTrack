@@ -1,142 +1,100 @@
-import React, { useState } from 'react';
-import { ShieldAlert, LogOut, Activity, AlertOctagon, CheckCircle, BarChart3, Trash2 } from 'lucide-react';
+import { Bin } from '../../icons';
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Portal } from '../../Portal';
 import { api } from '../../lib/api';
+import { DEPARTMENTS, PRIORITIES, ago, daysBetween, firstSentence, isOpen, span } from '../../lib/format';
 import { useComplaints, useProfile } from '../../lib/hooks';
-import PriorityBadge from '../../lib/PriorityBadge';
+import { Alert, Ask, Photo, Pills, Priority, Status } from '../../ui';
+import { CommonRules, LoadBoard, Panel, TimeToFix, WeeklyChart } from './charts';
 
 export default function AdminDashboard() {
-  const [activeView, setActiveView] = useState('global');
-  const { profile: admin, logout: handleLogout } = useProfile('admin', '/admin');
-  const { complaints, refresh } = useComplaints(Boolean(admin));
-  const stats = {
-    total: complaints.length,
-    urgent: complaints.filter(c => c.UrgencyLevel === 'Critical').length,
-    resolved: complaints.filter(c => c.Status === 'Resolved').length,
-  };
+  const { profile: admin, logout } = useProfile('admin', '/admin');
+  const { complaints, refresh, loaded, failed } = useComplaints(Boolean(admin));
+  const [department, setDepartment] = useState('all');
+  const [priority, setPriority] = useState('all');
+  const [target, setTarget] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
 
-  const masterDelete = async (complaintId) => {
-    if(!window.confirm("MASTER OVERRIDE: Permanently delete this record?")) return;
+  const open = complaints.filter((c) => isOpen(c.Status));
+  const fixed = complaints.filter((c) => c.Status === 'Resolved');
+  const typical = fixed.map((c) => daysBetween(c.SubmissionDate, c.UpdatedAt)).sort((a, b) => a - b)[Math.floor(fixed.length / 2)];
+  const rows = complaints.filter((c) => (department === 'all' || c.DepartmentID === department) && (priority === 'all' || c.UrgencyLevel === priority));
+
+  const remove = async () => {
+    setBusy(true);
+    setError('');
     try {
-      await api(`/api/complaints/${complaintId}`, { method: 'DELETE' });
-      refresh();
-    } catch (error) { alert("Delete Error: " + error.message); }
+      await api(`/api/complaints/${target.ComplaintID}`, { method: 'DELETE' });
+      await refresh();
+    } catch (problem) {
+      setError(`Complaint ${target.ComplaintID} was not deleted: ${problem.message}`);
+    }
+    setTarget(null);
+    setBusy(false);
   };
-
-  const deptMetrics = complaints.reduce((acc, curr) => {
-    const dept = curr.Departments?.DepartmentName || 'Unknown';
-    if (!acc[dept]) acc[dept] = { total: 0, resolved: 0, urgent: 0 };
-    acc[dept].total += 1;
-    if (curr.Status === 'Resolved') acc[dept].resolved += 1;
-    if (curr.UrgencyLevel === 'Critical') acc[dept].urgent += 1;
-    return acc;
-  }, {});
-
-  if (!admin) return null;
 
   return (
-    <div className="flex h-screen bg-slate-50 font-sans overflow-hidden">
-      
-      <div className="w-64 bg-slate-900 text-slate-300 flex flex-col z-20 shadow-2xl shrink-0">
-        <div className="h-16 flex items-center px-6 border-b border-slate-800 bg-slate-950">
-          <ShieldAlert className="w-5 h-5 text-blue-500 mr-2" />
-          <h1 className="text-lg font-bold text-slate-100 tracking-tight">System Admin</h1>
-        </div>
-        <nav className="flex-1 py-6 px-4 space-y-2">
-          <button onClick={() => setActiveView('global')} className={`flex items-center gap-3 px-3 py-2.5 w-full rounded-lg text-sm font-medium transition-colors ${activeView === 'global' ? 'bg-blue-600/10 text-blue-400' : 'hover:bg-slate-800'}`}>
-            <Activity className="w-4 h-4" /> Global Overview
-          </button>
-          <button onClick={() => setActiveView('metrics')} className={`flex items-center gap-3 px-3 py-2.5 w-full rounded-lg text-sm font-medium transition-colors ${activeView === 'metrics' ? 'bg-blue-600/10 text-blue-400' : 'hover:bg-slate-800'}`}>
-            <BarChart3 className="w-4 h-4" /> Department Metrics
-          </button>
-        </nav>
-        <div className="p-4 border-t border-slate-800">
-          <button onClick={handleLogout} className="flex items-center gap-3 px-3 py-2.5 w-full hover:bg-red-900/20 text-red-400 rounded-lg text-sm font-medium transition-colors"><LogOut className="w-4 h-4" /> End Session</button>
-        </div>
-      </div>
-
-      <main className="flex-1 overflow-auto bg-slate-50">
-        <div className="p-8 max-w-7xl mx-auto">
-          
-          <div className="mb-8">
-            <h2 className="text-3xl font-bold text-slate-800">{activeView === 'global' ? 'Master Control' : 'Performance Metrics'}</h2>
-            <p className="text-slate-500 mt-1">Real-time oversight of all civic operations.</p>
+    <Portal profile={admin} logout={logout}>
+      <section className="bg-peach px-5 py-9 sm:px-10">
+        <div className="flex flex-wrap items-end justify-between gap-x-12 gap-y-6">
+          <div>
+            <h1 className="text-[32px] font-bold leading-tight sm:text-[38px]">City overview</h1>
+            <p className="mt-1 max-w-md text-[16px] leading-relaxed">Every complaint in all five departments, updated every ten seconds.</p>
           </div>
-
-          {activeView === 'global' ? (
-            <>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-                <div className="bg-white p-6 rounded-2xl border border-slate-100 shadow-[0_2px_10px_rgb(0,0,0,0.02)] flex items-center gap-4">
-                  <div className="w-12 h-12 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center border border-blue-100"><Activity className="w-6 h-6" /></div>
-                  <div><p className="text-sm font-medium text-slate-500">Total Grievances</p><p className="text-2xl font-bold text-slate-800">{stats.total}</p></div>
-                </div>
-                <div className="bg-white p-6 rounded-2xl border border-slate-100 flex items-center gap-4">
-                  <div className="w-12 h-12 rounded-xl bg-red-50 text-red-600 flex items-center justify-center border border-red-100"><AlertOctagon className="w-6 h-6" /></div>
-                  <div><p className="text-sm font-medium text-slate-500">Critical Priority</p><p className="text-2xl font-bold text-slate-800">{stats.urgent}</p></div>
-                </div>
-                <div className="bg-white p-6 rounded-2xl border border-slate-100 flex items-center gap-4">
-                  <div className="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center border border-emerald-100"><CheckCircle className="w-6 h-6" /></div>
-                  <div><p className="text-sm font-medium text-slate-500">Total Resolved</p><p className="text-2xl font-bold text-slate-800">{stats.resolved}</p></div>
-                </div>
-              </div>
-
-              <div className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
-                <div className="p-6 border-b border-slate-100 bg-slate-50/50"><h3 className="text-lg font-bold text-slate-800">Global Registry</h3></div>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-sm text-slate-600">
-                    <thead className="bg-slate-50 text-slate-500 font-medium border-b border-slate-100">
-                      <tr>
-                        <th className="px-6 py-4">ID</th>
-                        <th className="px-6 py-4">Department</th>
-                        <th className="px-6 py-4">Issue</th>
-                        <th className="px-6 py-4">Priority</th>
-                        <th className="px-6 py-4">Status</th>
-                        <th className="px-6 py-4 text-right">Admin Action</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {complaints.map((c) => (
-                        <tr key={c.ComplaintID} className="hover:bg-slate-50 transition-colors">
-                          <td className="px-6 py-4 font-medium text-slate-800">#CT-{c.ComplaintID}</td>
-                          <td className="px-6 py-4">{c.Departments?.DepartmentName.split('(')[0]}</td>
-                          <td className="px-6 py-4 max-w-xs truncate" title={c.Description}>{c.Description}</td>
-                          <td className="px-6 py-4">
-                            <span title={c.PriorityReason}><PriorityBadge level={c.UrgencyLevel} /></span>
-                          </td>
-                          <td className="px-6 py-4">
-                            <span className="bg-slate-100 px-2.5 py-1 rounded-md text-xs font-bold">{c.Status}</span>
-                          </td>
-                          <td className="px-6 py-4 text-right">
-                            <button onClick={() => masterDelete(c.ComplaintID)} className="text-slate-400 hover:text-red-600 transition-colors p-1"><Trash2 className="w-4 h-4 inline" /></button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {Object.entries(deptMetrics).map(([deptName, data]) => (
-                <div key={deptName} className="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm">
-                  <h3 className="font-bold text-slate-800 mb-4 truncate" title={deptName}>{deptName}</h3>
-                  <div className="space-y-4">
-                    <div>
-                      <div className="flex justify-between text-sm mb-1"><span className="text-slate-500">Resolution Rate</span><span className="font-bold text-emerald-600">{Math.round((data.resolved / data.total) * 100) || 0}%</span></div>
-                      <div className="w-full bg-slate-100 rounded-full h-2"><div className="bg-emerald-500 h-2 rounded-full" style={{ width: `${(data.resolved / data.total) * 100}%` }}></div></div>
-                    </div>
-                    <div className="grid grid-cols-3 gap-2 pt-4 border-t border-slate-100">
-                      <div className="text-center"><p className="text-xs text-slate-400 uppercase font-bold">Total</p><p className="text-lg font-bold text-slate-700">{data.total}</p></div>
-                      <div className="text-center"><p className="text-xs text-emerald-500 uppercase font-bold">Resolved</p><p className="text-lg font-bold text-slate-700">{data.resolved}</p></div>
-                      <div className="text-center"><p className="text-xs text-red-400 uppercase font-bold">Critical</p><p className="text-lg font-bold text-slate-700">{data.urgent}</p></div>
-                    </div>
-                  </div>
-                </div>
+          {loaded && (
+            <dl className="flex flex-wrap gap-x-10 gap-y-4">
+              {[['open', open.length], ['critical and open', open.filter((c) => c.UrgencyLevel === 'Critical').length], ['resolved', fixed.length], ['typical time to resolve', typical === undefined ? 'none yet' : span(typical)]].map(([name, value]) => (
+                <div key={name} className="flex flex-col-reverse"><dt className="text-[14px]">{name}</dt><dd className="text-[32px] font-extrabold leading-tight tabular-nums">{value}</dd></div>
               ))}
-            </div>
+            </dl>
           )}
         </div>
-      </main>
-    </div>
+      </section>
+
+      <div className="space-y-6 px-5 py-9 sm:px-10">
+        {failed && <Alert>The overview did not refresh. Check your connection. It tries again every few seconds.</Alert>}
+        <Alert>{error}</Alert>
+        {!loaded && !failed && <div role="status" aria-label="Loading the overview" className="space-y-6"><div className="waiting h-96 rounded-md" /><div className="waiting h-72 rounded-md" /></div>}
+        {loaded && (
+          <>
+            <Panel title="Load by department" note="One photo is one complaint. Select it to open it."><LoadBoard complaints={complaints} /></Panel>
+            <div className="grid gap-6 lg:grid-cols-[1.25fr_1fr_1fr]">
+              <Panel title="Filed and resolved each week"><WeeklyChart complaints={complaints} /></Panel>
+              <Panel title="Average time to resolve"><TimeToFix complaints={complaints} /></Panel>
+              <Panel title="What the rules find most"><CommonRules complaints={complaints} /></Panel>
+            </div>
+
+            <section className="pt-6">
+              <h2 className="text-[22px] font-bold">All complaints</h2>
+              <div className="mb-4 mt-4 flex flex-wrap gap-x-8 gap-y-3">
+                <Pills label="Department" value={department} onChange={setDepartment} options={[{ key: 'all', name: 'All departments' }, ...DEPARTMENTS.map(({ id, short }) => ({ key: id, name: short }))]} />
+                <Pills label="Priority" value={priority} onChange={setPriority} options={[{ key: 'all', name: 'Any priority' }, ...PRIORITIES.map((name) => ({ key: name, name }))]} />
+              </div>
+              <div className="relative overflow-x-auto rounded-md border border-rule" tabIndex={0} role="region" aria-label="Complaint list">
+                <table className="w-full min-w-[860px] text-left text-[15px]">
+                  <thead className="bg-ink text-[14px] text-white"><tr>{['Complaint', 'Department', 'Priority', 'Status', 'Filed', ''].map((name) => <th key={name} scope="col" className="px-4 py-3 font-semibold">{name || <span className="sr-only">Delete</span>}</th>)}</tr></thead>
+                  <tbody>
+                    {rows.map((c) => (
+                      <tr key={c.ComplaintID} className="border-b border-hair last:border-0 hover:bg-peach-soft">
+                        <td className="px-4 py-3"><div className="flex items-center gap-4"><Photo complaint={c} className="h-14 w-20 shrink-0 rounded !p-0 text-[11px]" /><div><Link to={`/complaints/${c.ComplaintID}`} className="font-semibold leading-snug hover:text-flame">{firstSentence(c.Description)}</Link><p className="text-[13px] text-ash">{c.IncidentLocation}</p></div></div></td>
+                        <td className="px-4 py-3">{c.Departments?.DepartmentName}</td>
+                        <td className="px-4 py-3"><Priority level={c.UrgencyLevel} /></td>
+                        <td className="whitespace-nowrap px-4 py-3"><Status value={c.Status} /></td>
+                        <td className="whitespace-nowrap px-4 py-3">{ago(c.SubmissionDate)}</td>
+                        <td className="px-2 py-3"><button type="button" aria-label={`Delete complaint ${c.ComplaintID}`} onClick={() => setTarget(c)} className="press grid size-11 place-items-center rounded-full text-ash hover:bg-[#fdebe7] hover:text-[#a3200f]"><Bin size={20} /></button></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {rows.length === 0 && <p className="p-8 text-center text-ash">No complaint matches both filters.</p>}
+              </div>
+            </section>
+          </>
+        )}
+      </div>
+      <Ask open={Boolean(target)} title={`Delete complaint ${target?.ComplaintID ?? ''}?`} confirm="Delete it" busy={busy} onConfirm={remove} onClose={() => setTarget(null)}>The complaint and its photo are removed for good, for the citizen and the department too.</Ask>
+    </Portal>
   );
 }

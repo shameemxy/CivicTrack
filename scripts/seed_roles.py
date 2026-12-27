@@ -1,4 +1,7 @@
-"""Create the demo accounts and sample complaints. Safe to run again: it only adds what is missing.
+"""Create the demo accounts and sample complaints with photos.
+
+Safe to run again: it adds what is missing, moves the sample dates so they stay recent, and puts
+the sample statuses back. It never deletes anything and never touches complaints of other people.
 
 python scripts/seed_roles.py
 
@@ -16,9 +19,7 @@ from datetime import datetime, timedelta, timezone
 import psycopg
 
 from _env import ROOT, load_env
-
-sys.path.insert(0, str(ROOT))
-from api._lib.priority import classify  # noqa: E402
+from showcase import COMPLAINTS, PHOTOS, classify  # noqa: E402
 
 CREDENTIALS = ROOT / "seed-credentials.local.json"
 
@@ -31,24 +32,8 @@ ACCOUNTS = [
     ("sanitation.officer@civictrack.local", "Deepa Shetty", "officer", "Sanitation & Waste", "SANI-01"),
     ("safety.officer@civictrack.local", "Joseph Dsouza", "officer", "Public Safety & General", "SAFE-01"),
     ("citizen@civictrack.local", "Priya Nair", "citizen", None, None),
+    ("citizen2@civictrack.local", "Nikhil Hegde", "citizen", None, None),
 ]
-
-# department, location, description, status, days ago
-COMPLAINTS = [
-    ("Electricity & Streetlights", "Kankanady Market Road, near the bus shelter",
-     "A live wire has fallen on the footpath and it is sparking. People are walking around it.", "In Progress", 0),
-    ("Water Supply & Drainage", "Bejai Church Road, 2nd Cross",
-     "Sewage is overflowing from the manhole and flowing into the houses on this lane.", "Submitted", 1),
-    ("Roads & Infrastructure", "Pumpwell Circle, service road",
-     "There is a large pothole in the middle of the road. Two-wheelers swerve to avoid it.", "In Progress", 3),
-    ("Sanitation & Waste", "Urwa Store, behind the vegetable market",
-     "Garbage has not been collected for five days and it smells very bad.", "Submitted", 2),
-    ("Public Safety & General", "Kadri Park, east gate",
-     "The paint on the park bench is peeling and the bench needs a fresh coat.", "Resolved", 9),
-    ("Electricity & Streetlights", "Falnir Road, opposite the pharmacy",
-     "The streetlight has not been working for a week and the road is dark at night.", "Resolved", 12),
-]
-
 
 def auth(path, body):
     """Call Neon Auth. Returns (status, json)."""
@@ -102,18 +87,32 @@ def main():
             failed |= status != 200
             print(f"{'created' if created else 'exists '} {role:8} {email:40} sign-in {status}")
 
-        citizen = conn.execute(find, ("citizen@civictrack.local",)).fetchone()[0]
-        for department, location, description, state, days in COMPLAINTS:
+        now = datetime.now(timezone.utc)
+        for email, department, photo, location, description, state, filed, updated in COMPLAINTS:
+            citizen = conn.execute(find, (email,)).fetchone()[0]
             result = classify(description, location=location)
-            when = datetime.now(timezone.utc) - timedelta(days=days, hours=2)
-            added = conn.execute(
-                "INSERT INTO complaints (citizen_id, department_id, location, description, priority, "
-                "priority_score, priority_reason, status, submitted_at, updated_at) "
-                "SELECT %s, %s, %s, %s, %s, %s, %s, %s, %s, %s WHERE NOT EXISTS "
-                "(SELECT 1 FROM complaints WHERE citizen_id = %s AND description = %s)",
-                (citizen, departments[department], location, description, *result, state, when, when, citizen, description),
-            ).rowcount
-            print(f"{'created' if added else 'exists '} {result.priority:8} {department}")
+            # Assigned is stored as a submitted complaint that has been updated since.
+            stored = "Submitted" if state == "Assigned" else state
+            values = (departments[department], location, *result, stored,
+                      now - timedelta(days=filed), now - timedelta(days=updated))
+            row = conn.execute(
+                "UPDATE complaints SET department_id = %s, location = %s, priority = %s, priority_score = %s, "
+                "priority_reason = %s, status = %s, submitted_at = %s, updated_at = %s "
+                "WHERE citizen_id = %s AND description = %s RETURNING id", (*values, citizen, description),
+            ).fetchone()
+            action = "updated"
+            if row is None:
+                action = "created"
+                row = conn.execute(
+                    "INSERT INTO complaints (department_id, location, priority, priority_score, priority_reason, "
+                    "status, submitted_at, updated_at, citizen_id, description) "
+                    "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id", (*values, citizen, description),
+                ).fetchone()
+            conn.execute(
+                "INSERT INTO complaint_photos (complaint_id, content_type, data) VALUES (%s, 'image/jpeg', %s) "
+                "ON CONFLICT (complaint_id) DO NOTHING", (row[0], (PHOTOS / f"{photo}.jpg").read_bytes()),
+            )
+            print(f"{action} {result.priority:8} {state:11} {department}")
 
     if failed:
         sys.exit("Some accounts could not sign in with the saved password (see above).")

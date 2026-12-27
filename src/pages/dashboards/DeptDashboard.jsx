@@ -1,136 +1,101 @@
-import React, { useState } from 'react';
-import { LogOut, MapPin, User, CheckCircle2, Clock, XCircle, Trash2, Filter } from 'lucide-react';
-import { api, apiBlob } from '../../lib/api';
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Place } from '../../complaint';
+import { Portal } from '../../Portal';
+import { StatusActions } from '../../StatusActions';
+import { ago, daysBetween, firstSentence, isOpen, reasonText, span, STATUSES, STATUS_NAME } from '../../lib/format';
 import { useComplaints, useProfile } from '../../lib/hooks';
-import PriorityBadge from '../../lib/PriorityBadge';
+import { Alert, Photo, Priority, Status } from '../../ui';
+
+const RANK = { Critical: 4, High: 3, Medium: 2, Low: 1 };
+const byNeed = (a, b) => RANK[b.UrgencyLevel] - RANK[a.UrgencyLevel] || new Date(a.SubmissionDate) - new Date(b.SubmissionDate);
+const EMPTY = { Submitted: 'No new complaints.', Assigned: 'Assign a new complaint and it lands here.', 'In Progress': 'Start work on an assigned one.', Resolved: 'Nothing resolved yet.' };
+
+function BoardCard({ complaint, onDone }) {
+  const [leaving, setLeaving] = useState(false);
+  return (
+    <article className={`overflow-hidden rounded-md border border-rule bg-white ${leaving ? 'leave' : 'arrive'}`}>
+      <Link to={`/complaints/${complaint.ComplaintID}`} aria-label={firstSentence(complaint.Description)} className="block"><Photo complaint={complaint} className="aspect-[16/9] w-full" /></Link>
+      <div className="p-4">
+        <Priority level={complaint.UrgencyLevel} />
+        <h3 className="mt-2.5 text-[15px] font-semibold leading-snug"><Link to={`/complaints/${complaint.ComplaintID}`} className="hover:text-flame">{firstSentence(complaint.Description)}</Link></h3>
+        <Place className="mt-1.5">{complaint.IncidentLocation}</Place>
+        <p className="mb-3 mt-1.5 text-[13px] text-ash">Filed by {complaint.Citizens?.FullName}, {complaint.Status === 'Resolved' ? `resolved in ${span(daysBetween(complaint.SubmissionDate, complaint.UpdatedAt))}` : ago(complaint.SubmissionDate)}</p>
+        <StatusActions complaint={complaint} onDone={onDone} onLeave={() => setLeaving(true)} full />
+      </div>
+    </article>
+  );
+}
 
 export default function DeptDashboard() {
-  const [activeFilter, setActiveFilter] = useState('All'); 
-  const { profile: officer, logout: handleLogout } = useProfile('officer');
-  const { complaints, refresh } = useComplaints(Boolean(officer));
-
-  const updateStatus = async (complaintId, newStatus) => {
-    try {
-      await api(`/api/complaints/${complaintId}`, { method: 'PATCH', body: { status: newStatus } });
-      refresh();
-    } catch (error) { alert("Update Error: " + error.message); }
-  };
-
-  const deleteComplaint = async (complaintId) => {
-    if(!window.confirm("Are you sure you want to permanently delete this false complaint? This action cannot be undone.")) return;
-    try {
-      await api(`/api/complaints/${complaintId}`, { method: 'DELETE' });
-      refresh();
-    } catch (error) { alert("Delete Error: " + error.message); }
-  };
-
-  const viewEvidence = async (complaintId) => {
-    // The photo needs the access token, so fetch it first and show it from memory.
-    const tab = window.open('', '_blank');
-    try {
-      const url = URL.createObjectURL(await apiBlob(`/api/complaints/${complaintId}/photo`));
-      if (tab) tab.location = url;
-      setTimeout(() => URL.revokeObjectURL(url), 60000);
-    } catch (error) {
-      tab?.close();
-      alert("Could not open the photo: " + error.message);
-    }
-  };
-
-  const displayedComplaints = activeFilter === 'All' ? complaints : complaints.filter(c => c.Status === activeFilter);
-
-  if (!officer) return null;
+  const { profile: officer, logout } = useProfile('officer');
+  const { complaints, update, loaded, failed } = useComplaints(Boolean(officer));
+  const [column, setColumn] = useState('Submitted');
+  const [showRejected, setShowRejected] = useState(false);
+  const open = complaints.filter((c) => isOpen(c.Status)).sort(byNeed);
+  const rejected = complaints.filter((c) => c.Status === 'Rejected');
+  const [next] = open;
+  const department = complaints[0]?.Departments?.DepartmentName;
+  const oldest = open.length ? Math.max(...open.map((c) => daysBetween(c.SubmissionDate))) : 0;
 
   return (
-    <div className="min-h-screen bg-slate-50 font-sans pb-12">
-      <div className="bg-white border-b border-slate-200 sticky top-0 z-10 shadow-sm">
-        <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
-          <h1 className="text-xl font-bold text-slate-800">Officer Portal</h1>
-          <div className="flex items-center gap-6">
-            <span className="bg-blue-50 text-blue-700 px-3 py-1 rounded-md border border-blue-100 text-sm font-bold">{officer.officerCode ? `${officer.name} (${officer.officerCode})` : officer.name}</span>
-            <button onClick={handleLogout} className="flex items-center gap-2 text-red-600 hover:text-red-700 text-sm font-bold"><LogOut className="w-4 h-4" /> Logout</button>
+    <Portal profile={officer} logout={logout}>
+      <section className="bg-peach px-5 pb-8 pt-7 sm:px-10">
+        <div className="flex flex-wrap items-end justify-between gap-6">
+          <div>
+            <h1 className="text-[32px] font-bold leading-tight sm:text-[38px]">{department ?? 'Your department'}</h1>
+            <p className="mt-1 text-[16px]">{officer?.name}{officer?.officerCode && `, officer ${officer.officerCode}`}</p>
           </div>
-        </div>
-      </div>
-
-      <div className="max-w-7xl mx-auto px-6 mt-8">
-        <div className="flex justify-between items-end mb-6">
-          <h2 className="text-3xl font-bold text-slate-800">Queue Management</h2>
-          <div className="flex items-center gap-2 bg-white p-1 rounded-lg border border-slate-200 shadow-sm">
-            <Filter className="w-4 h-4 text-slate-400 ml-2" />
-            {['All', 'Submitted', 'In Progress', 'Resolved', 'Rejected'].map(status => (
-              <button key={status} onClick={() => setActiveFilter(status)} className={`px-3 py-1.5 text-xs font-bold rounded-md transition-colors ${activeFilter === status ? 'bg-slate-800 text-white' : 'text-slate-500 hover:bg-slate-100'}`}>
-                {status}
-              </button>
-            ))}
-          </div>
-        </div>
-        
-        <div className="grid gap-4">
-          {displayedComplaints.length === 0 ? (
-            <div className="bg-white p-8 text-center rounded-2xl border border-slate-200 text-slate-500">No grievances match this filter.</div>
-          ) : (
-            displayedComplaints.map(complaint => (
-              <div key={complaint.ComplaintID} className={`bg-white p-6 rounded-2xl border ${complaint.UrgencyLevel === 'Critical' ? 'border-red-200 shadow-[0_4px_20px_rgba(239,68,68,0.1)]' : 'border-slate-200 shadow-sm'} flex flex-col lg:flex-row justify-between gap-6`}>
-                
-                <div className="flex-1">
-                  <div className="flex gap-2 mb-2">
-                    {/* Status Badge */}
-                    <span className="bg-slate-100 text-slate-600 px-2.5 py-0.5 rounded text-xs font-bold border border-slate-200">{complaint.Status}</span>
-                    
-                    <PriorityBadge level={complaint.UrgencyLevel} />
-                    
-                    {/* Category Badge */}
-                    <span className="bg-slate-100 text-slate-600 px-2 py-0.5 rounded text-xs font-bold uppercase hidden sm:inline-block">{complaint.Category}</span>
-                  </div>
-                  <p className="text-lg font-medium text-slate-800 mt-2">{complaint.Description}</p>
-                  <p className="text-xs text-slate-400 mt-1">{complaint.PriorityReason}</p>
-                  
-                  <div className="flex flex-wrap items-center gap-4 text-sm text-slate-500 mt-4">
-                    <span className="flex items-center gap-1"><MapPin className="w-4 h-4" /> {complaint.IncidentLocation}</span>
-                    <span className="flex items-center gap-1"><User className="w-4 h-4" /> {complaint.Citizens?.FullName} ({complaint.Citizens?.PhoneNumber})</span>
-                  </div>
-
-                  {complaint.HasPhoto && (
-                    <div className="mt-4 inline-block">
-                       <button type="button" onClick={() => viewEvidence(complaint.ComplaintID)} className="bg-blue-50 text-blue-600 hover:bg-blue-100 px-3 py-1.5 rounded-lg text-sm font-medium inline-flex items-center gap-2">📸 View Attached Evidence</button>
-                    </div>
-                  )}
-                </div>
-
-                {/* Actions */}
-                <div className="flex flex-col justify-start gap-2 min-w-[200px] border-t lg:border-t-0 lg:border-l border-slate-100 pt-4 lg:pt-0 lg:pl-6">
-                  <span className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">Actions</span>
-                  
-                  {complaint.Status === 'Submitted' && (
-                    <>
-                      <button onClick={() => updateStatus(complaint.ComplaintID, 'In Progress')} className="px-4 py-2 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-lg text-sm font-bold flex items-center gap-2">
-                        <Clock className="w-4 h-4" /> Approve (Start Work)
-                      </button>
-                      <button onClick={() => updateStatus(complaint.ComplaintID, 'Rejected')} className="px-4 py-2 bg-slate-50 hover:bg-slate-100 text-slate-600 border border-slate-200 rounded-lg text-sm font-bold flex items-center gap-2">
-                        <XCircle className="w-4 h-4" /> Reject 
-                      </button>
-                    </>
-                  )}
-
-                  {complaint.Status === 'In Progress' && (
-                    <button onClick={() => updateStatus(complaint.ComplaintID, 'Resolved')} className="px-4 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg text-sm font-bold flex items-center gap-2">
-                      <CheckCircle2 className="w-4 h-4" /> Mark Resolved
-                    </button>
-                  )}
-
-                  <div className="mt-auto pt-4">
-                    <button onClick={() => deleteComplaint(complaint.ComplaintID)} className="px-4 py-2 w-full bg-white hover:bg-red-50 text-red-500 hover:text-red-600 border border-red-100 hover:border-red-200 rounded-lg text-xs font-bold flex items-center justify-center gap-2 transition-colors">
-                      <Trash2 className="w-3.5 h-3.5" /> Delete False Record
-                    </button>
-                  </div>
-                </div>
-
-              </div>
-            ))
+          {loaded && (
+            <dl className="flex gap-9">
+              {[['open', open.length], ['critical', open.filter((c) => c.UrgencyLevel === 'Critical').length], ['oldest waiting', open.length ? span(oldest) : 'none']].map(([name, value]) => (
+                <div key={name} className="flex flex-col-reverse"><dt className="text-[14px]">{name}</dt><dd className="text-[28px] font-extrabold leading-tight tabular-nums">{value}</dd></div>
+              ))}
+            </dl>
           )}
         </div>
-      </div>
-    </div>
+
+        {next && (
+          <div className="mt-6 grid items-center gap-7 rounded-[10px] border border-saffron bg-white p-5 shadow-card md:grid-cols-[1fr_1.9fr]">
+            <Link to={`/complaints/${next.ComplaintID}`} aria-label="Open this complaint" className="cut-frame press block"><Photo complaint={next} className="aspect-[16/9] w-full" /></Link>
+            <div>
+              <h2 className="text-[16px] font-bold text-flame">Go here first</h2>
+              <p className="mt-1.5 text-[23px] font-bold leading-tight">{firstSentence(next.Description)}</p>
+              <Place className="mt-2.5 text-[15px]">{next.IncidentLocation}</Place>
+              <p className="mt-3 text-[15px] leading-relaxed">It is {next.UrgencyLevel.toLowerCase()} because the report mentions {reasonText(next.PriorityReason)}.</p>
+              <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-3"><StatusActions key={next.ComplaintID} complaint={next} onDone={update} /><Priority level={next.UrgencyLevel} /><Status value={next.Status} /></div>
+            </div>
+          </div>
+        )}
+      </section>
+
+      <section className="px-5 py-10 sm:px-10">
+        {failed && <Alert className="mb-6">The board did not refresh. Check your connection. It tries again every few seconds.</Alert>}
+        <div role="group" aria-label="Column" className="mb-5 grid grid-cols-4 gap-1 rounded-full bg-peach p-1 lg:hidden">
+          {STATUSES.map((status) => <button key={status} type="button" aria-pressed={column === status} onClick={() => setColumn(status)} className={`press min-h-11 rounded-full text-[13px] font-semibold ${column === status ? 'bg-ink text-white' : ''}`}>{STATUS_NAME[status]}</button>)}
+        </div>
+        <div className="grid gap-5 lg:grid-cols-4">
+          {STATUSES.map((status) => {
+            const items = complaints.filter((c) => c.Status === status).sort(byNeed);
+            return (
+              <section key={status} aria-label={STATUS_NAME[status]} className={`${column === status ? '' : 'max-lg:hidden'}`}>
+                <h2 className={`mb-4 flex items-baseline justify-between border-b-[3px] pb-2 text-[18px] font-bold ${status === 'Resolved' ? 'border-leaf' : 'border-saffron'}`}>{STATUS_NAME[status]}<span className="text-[15px] font-semibold tabular-nums text-ash">{items.length}</span></h2>
+                <div className="space-y-4">
+                  {!loaded && !failed && <div role="status" aria-label="Loading" className="waiting h-64 rounded-md" />}
+                  {items.map((c) => <BoardCard key={`${c.ComplaintID}-${c.Status}`} complaint={c} onDone={update} />)}
+                  {loaded && items.length === 0 && <p className="rounded-md border border-dashed border-rule px-4 py-8 text-center text-[15px] text-ash">{EMPTY[status]}</p>}
+                </div>
+              </section>
+            );
+          })}
+        </div>
+        {rejected.length > 0 && (
+          <div className="mt-8 border-t border-hair pt-5">
+            <button type="button" aria-expanded={showRejected} onClick={() => setShowRejected((value) => !value)} className="min-h-11 text-[15px] font-bold text-link hover:underline">{showRejected ? 'Hide' : 'Show'} rejected ({rejected.length})</button>
+            {showRejected && <ul className="arrive mt-2">{rejected.map((c) => <li key={c.ComplaintID} className="flex flex-wrap items-center gap-4 border-b border-hair py-3"><Status value="Rejected" /><Link to={`/complaints/${c.ComplaintID}`} className="font-semibold hover:text-flame">{firstSentence(c.Description)}</Link><span className="text-[14px] text-ash">{c.IncidentLocation}</span></li>)}</ul>}
+          </div>
+        )}
+      </section>
+    </Portal>
   );
 }
