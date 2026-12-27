@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ShieldAlert, Lock } from 'lucide-react';
+import { signInAs } from '../../lib/api';
 
 export default function AdminLogin() {
   const [identifier, setIdentifier] = useState('');
@@ -9,29 +10,18 @@ export default function AdminLogin() {
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
 
-  const handleAdminLogin = (e) => {
+  const handleAdminLogin = async (e) => {
     e.preventDefault();
     setLoading(true);
     setErrorMsg('');
 
-    // HARDCODED MASTER CREDENTIALS FOR PROTOTYPE
-    const MASTER_ID = 'ADMIN-001';
-    const MASTER_PASS = 'secure123';
-
-    setTimeout(() => {
-      if (identifier === MASTER_ID && password === MASTER_PASS) {
-        // Set the master session
-        localStorage.setItem('civic_session', JSON.stringify({ 
-          id: 'admin_master', 
-          type: 'admin', 
-          name: 'System Administrator' 
-        }));
-        navigate('/admin/dashboard');
-      } else {
-        setErrorMsg('ACCESS DENIED: Invalid Master Credentials');
-        setLoading(false);
-      }
-    }, 800); // Slight delay for realistic feel
+    try {
+      await signInAs('admin', identifier.trim(), password);
+      navigate('/admin/dashboard');
+    } catch {
+      setErrorMsg('ACCESS DENIED: Invalid Master Credentials');
+      setLoading(false);
+    }
   };
 
   return (
@@ -58,14 +48,14 @@ export default function AdminLogin() {
 
         <form onSubmit={handleAdminLogin} className="space-y-5">
           <div>
-            <label className="block text-sm font-medium text-slate-400 mb-1.5">Master ID</label>
+            <label className="block text-sm font-medium text-slate-400 mb-1.5">Admin Email</label>
             <input 
               required 
-              type="text" 
+              type="email" 
               className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 outline-none focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500 transition-all text-slate-100 placeholder-slate-700" 
               value={identifier} 
               onChange={e => setIdentifier(e.target.value)} 
-              placeholder="Enter Master ID" 
+              placeholder="Enter admin email" 
             />
           </div>
           <div>

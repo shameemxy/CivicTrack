@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { UploadCloud, X, Sparkles, ShieldCheck, AlertCircle, AlertTriangle, Info, Loader2 } from 'lucide-react';
-import { supabase } from '../../supabaseClient';
+import { UploadCloud, X, ListChecks, ShieldCheck, AlertCircle, AlertTriangle, Info } from 'lucide-react';
+import { api, shrinkPhoto } from '../../lib/api';
+import { useProfile } from '../../lib/hooks';
 
 export default function CreateComplaint() {
   const navigate = useNavigate();
@@ -13,52 +14,34 @@ export default function CreateComplaint() {
   const [photo, setPhoto] = useState(null);
   const [preview, setPreview] = useState(null);
   
-  // Real-time AI States
-  const [urgency, setUrgency] = useState('Pending Analysis'); 
-  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  // Preview of the priority the server will assign
+  const [assessment, setAssessment] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const { profile } = useProfile('citizen');
 
-  // --- THE MAGIC DEBOUNCE EFFECT ---
-  // This watches the description. If the user stops typing for 1.5s, it triggers the AI.
+  const longEnough = description.trim().length >= 15;
+  const urgency = longEnough ? assessment?.priority : undefined;
+
+  // Ask for a preview once the user pauses typing.
   useEffect(() => {
-    // Reset if they delete the text
-    if (description.trim().length < 15) {
-      setUrgency('Pending Analysis');
-      setIsAnalyzing(false);
-      return;
-    }
-
-    setIsAnalyzing(true);
-
-    const delayDebounceFn = setTimeout(async () => {
+    if (description.trim().length < 15) return undefined;
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
       try {
-        const prompt = `You are an automated triage AI for a government grievance portal. Read this citizen complaint and classify its urgency strictly as one of three words: "Standard", "High", or "Urgent". Reply with ONLY that single word. Description: "${description}"`;
-        
-        const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${import.meta.env.VITE_GEMINI_API_KEY}`, {
+        setAssessment(await api('/api/priority/preview', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
-        });
-
-        if (response.ok) {
-          const data = await response.json();
-          const aiDecision = data.candidates[0].content.parts[0].text.trim().replace(/[^a-zA-Z]/g, '');
-          if (['Standard', 'High', 'Urgent'].includes(aiDecision)) {
-            setUrgency(aiDecision);
-          } else {
-            setUrgency('Standard'); // Fallback if AI gets confused
-          }
-        }
+          body: { description, location },
+          signal: controller.signal,
+        }));
       } catch (error) {
-        console.error("AI Error:", error);
-        setUrgency('Standard'); // Fallback on network error
-      } finally {
-        setIsAnalyzing(false);
+        if (error.name !== 'AbortError') setAssessment(null);
       }
-    }, 1500); // Waits 1.5 seconds after they stop typing
-
-    return () => clearTimeout(delayDebounceFn);
-  }, [description]);
+    }, 600);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [description, location]);
 
   const handlePhotoChange = (e) => {
     const file = e.target.files[0];
@@ -80,41 +63,22 @@ export default function CreateComplaint() {
     if (!location.trim() || !description.trim()) {
       return alert("Location and Description are strictly required.");
     }
-    if (urgency === 'Pending Analysis' || isAnalyzing) {
-      return alert("Please wait a moment for the AI to finish analyzing your priority level.");
-    }
-
     setIsSubmitting(true);
-    let uploadedImageUrl = null;
-
     try {
-      // 1. UPLOAD EVIDENCE PHOTO
+      // The server computes and stores the priority; none is sent from here.
+      const created = await api('/api/complaints', {
+        method: 'POST',
+        body: { department_id: Number(departmentId), location, description },
+      });
+
       if (photo) {
-        const fileExt = photo.name.split('.').pop();
-        const filePath = `complaints/${Date.now()}-${Math.random().toString(36).substring(7)}.${fileExt}`;
-
-        const { error: uploadError } = await supabase.storage.from('evidence').upload(filePath, photo, { upsert: true, contentType: photo.type });
-        if (uploadError) throw new Error(`Upload failed: ${uploadError.message}`);
-
-        const { data: { publicUrl } } = supabase.storage.from('evidence').getPublicUrl(filePath);
-        uploadedImageUrl = publicUrl;
+        try {
+          await api(`/api/complaints/${created.id}/photo`, { method: 'PUT', raw: await shrinkPhoto(photo) });
+        } catch (error) {
+          alert(`Grievance filed, but the photo could not be attached: ${error.message}`);
+        }
       }
 
-      // 2. DATABASE INSERTION (Using the visible, pre-calculated urgency)
-      const session = JSON.parse(localStorage.getItem('civic_session'));
-      const { error: dbError } = await supabase.from('Complaints').insert([{
-        CitizenID: session.id, 
-        DepartmentID: parseInt(departmentId), 
-        Category: 'General Grievance',
-        UrgencyLevel: urgency, 
-        IncidentLocation: location.trim(), 
-        Description: description.trim(),
-        ImageURL: uploadedImageUrl, 
-        Status: 'Submitted'
-      }]);
-
-      if (dbError) throw dbError;
-      
       navigate('/citizen'); 
       
     } catch (error) {
@@ -126,21 +90,19 @@ export default function CreateComplaint() {
 
   // Helper to render the correct UI for the priority badge
   const renderPriorityBadge = () => {
-    if (isAnalyzing) {
-      return (
-        <div className="flex items-center gap-2 bg-purple-50 text-purple-700 px-4 py-3 rounded-xl border border-purple-100 font-medium">
-          <Loader2 className="w-5 h-5 animate-spin" />
-          <span>AI is analyzing severity...</span>
-        </div>
-      );
-    }
-    
     switch(urgency) {
-      case 'Standard':
+      case 'Low':
+        return (
+          <div className="flex items-center gap-2 bg-slate-50 text-slate-700 px-4 py-3 rounded-xl border border-slate-200 font-bold">
+            <Info className="w-5 h-5" />
+            <span>Assigned Priority: LOW</span>
+          </div>
+        );
+      case 'Medium':
         return (
           <div className="flex items-center gap-2 bg-blue-50 text-blue-700 px-4 py-3 rounded-xl border border-blue-200 font-bold">
             <Info className="w-5 h-5" />
-            <span>Assigned Priority: STANDARD</span>
+            <span>Assigned Priority: MEDIUM</span>
           </div>
         );
       case 'High':
@@ -150,11 +112,11 @@ export default function CreateComplaint() {
             <span>Assigned Priority: HIGH</span>
           </div>
         );
-      case 'Urgent':
+      case 'Critical':
         return (
           <div className="flex items-center gap-2 bg-red-50 text-red-700 px-4 py-3 rounded-xl border border-red-200 font-bold shadow-[0_0_15px_rgba(239,68,68,0.2)]">
             <AlertTriangle className="w-5 h-5" />
-            <span>Assigned Priority: URGENT</span>
+            <span>Assigned Priority: CRITICAL</span>
           </div>
         );
       default:
@@ -176,10 +138,10 @@ export default function CreateComplaint() {
           <div className="flex justify-between items-start mb-6 border-b border-slate-100 pb-6">
             <div>
               <h1 className="text-2xl font-bold text-slate-800">File a Grievance</h1>
-              <p className="text-slate-500 text-sm mt-1">Provide clear details for accurate AI assessment.</p>
+              <p className="text-slate-500 text-sm mt-1">Provide clear details so the right priority is assigned.</p>
             </div>
             <div className="bg-purple-50 text-purple-700 px-3 py-1.5 rounded-lg flex items-center gap-1.5 text-xs font-bold border border-purple-100">
-              <Sparkles className="w-3.5 h-3.5" /> AI Triage Active
+              <ListChecks className="w-3.5 h-3.5" /> Automatic Priority Rules
             </div>
           </div>
           
@@ -201,6 +163,7 @@ export default function CreateComplaint() {
               <input 
                 required 
                 type="text" 
+                maxLength={300}
                 value={location} 
                 onChange={(e) => setLocation(e.target.value)} 
                 className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 outline-none focus:ring-2 focus:ring-blue-500/20" 
@@ -213,10 +176,11 @@ export default function CreateComplaint() {
               <textarea 
                 required 
                 minLength={15}
+                maxLength={5000}
                 value={description} 
                 onChange={(e) => setDescription(e.target.value)} 
                 className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 outline-none focus:ring-2 focus:ring-blue-500/20 h-32 resize-none" 
-                placeholder="Type your issue here. The AI will analyze this text in real-time once you stop typing..." 
+                placeholder="Type your issue here. A priority appears once you pause..." 
               />
             </div>
 
@@ -224,6 +188,7 @@ export default function CreateComplaint() {
             <div className="pt-2">
               <label className="block text-sm font-semibold text-slate-700 mb-2">System Assessment</label>
               {renderPriorityBadge()}
+              {urgency && <p className="text-xs text-slate-500 mt-2">{assessment.reason}</p>}
             </div>
 
             <div>
@@ -232,7 +197,7 @@ export default function CreateComplaint() {
                 <label className="border-2 border-dashed border-slate-200 rounded-xl p-8 flex flex-col items-center justify-center cursor-pointer hover:bg-slate-50 transition-colors">
                   <UploadCloud className="w-8 h-8 text-slate-400 mb-2" />
                   <span className="text-sm font-medium text-slate-600">Click to upload photo evidence</span>
-                  <input type="file" accept="image/jpeg, image/png" className="hidden" onChange={handlePhotoChange} />
+                  <input type="file" accept="image/jpeg, image/png, image/webp" className="hidden" onChange={handlePhotoChange} />
                 </label>
               ) : (
                 <div className="relative border border-slate-200 rounded-xl p-2 bg-slate-50 flex justify-center">
@@ -243,10 +208,9 @@ export default function CreateComplaint() {
             </div>
 
             <div className="pt-6 border-t border-slate-100">
-              {/* Submit button is disabled until AI finishes thinking */}
               <button 
                 type="submit" 
-                disabled={isSubmitting || isAnalyzing || urgency === 'Pending Analysis'} 
+                disabled={isSubmitting || !profile} 
                 className="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium py-3.5 rounded-xl transition-all shadow-md disabled:opacity-50 disabled:cursor-not-allowed flex justify-center items-center gap-2"
               >
                 {isSubmitting ? 'Submitting to Network...' : 'Submit Grievance'}
