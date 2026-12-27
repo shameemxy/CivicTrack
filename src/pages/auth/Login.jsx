@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { supabase } from '../../supabaseClient';
+import { signInAs } from '../../lib/api';
 
 export default function Login() {
   const [isCitizen, setIsCitizen] = useState(true);
@@ -16,41 +16,9 @@ export default function Login() {
     setErrorMsg('');
 
     try {
-      if (isCitizen) {
-        const { data, error } = await supabase
-          .from('Citizens')
-          .select('*')
-          .eq('PhoneNumber', identifier)
-          .eq('Password', password)
-          .single();
-          
-        if (error || !data) throw new Error("Invalid citizen phone number or password");
-        
-        localStorage.setItem('civic_session', JSON.stringify({ 
-          id: data.CitizenID, 
-          type: 'citizen', 
-          name: data.FullName 
-        }));
-        navigate('/citizen');
-        
-      } else {
-        const { data, error } = await supabase
-          .from('Officers')
-          .select('*')
-          .eq('OfficerCode', identifier)
-          .eq('Password', password)
-          .single();
-          
-        if (error || !data) throw new Error("Invalid Officer ID or password");
-        
-        localStorage.setItem('civic_session', JSON.stringify({ 
-          id: data.OfficerID, 
-          type: 'officer', 
-          name: data.OfficerName, 
-          deptId: data.DepartmentID 
-        }));
-        navigate('/dept');
-      }
+      // The server checks the role; the tab only chooses which portal to open.
+      await signInAs(isCitizen ? 'citizen' : 'officer', identifier.trim(), password);
+      navigate(isCitizen ? '/citizen' : '/dept');
     } catch (error) {
       console.error("Login Failed:", error.message);
       setErrorMsg(error.message); // Display error on the UI, not in a hidden alert
@@ -105,15 +73,15 @@ export default function Login() {
         <form onSubmit={handleLogin} className="space-y-4">
           <div>
             <label className="block text-sm font-medium text-slate-700 mb-1.5">
-              {isCitizen ? 'Phone Number' : 'Officer ID'}
+              {isCitizen ? 'Email' : 'Officer Email'}
             </label>
             <input 
               required 
-              type="text" 
+              type="email" 
               className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all text-slate-800" 
               value={identifier} 
               onChange={e => setIdentifier(e.target.value)} 
-              placeholder={isCitizen ? "Enter registered number" : "e.g., MUN-001"} 
+              placeholder={isCitizen ? "Enter registered email" : "e.g., officer@dept.gov.in"} 
             />
           </div>
           <div>

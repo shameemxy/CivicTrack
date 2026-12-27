@@ -1,47 +1,12 @@
-import React, { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import React from 'react';
+import { Link } from 'react-router-dom';
 import { MapPin, LogOut, AlertCircle, CheckCircle2 } from 'lucide-react';
-import { supabase } from '../../supabaseClient';
+import { useComplaints, useProfile } from '../../lib/hooks';
+import PriorityBadge from '../../lib/PriorityBadge';
 
 export default function CitizenDashboard() {
-  const navigate = useNavigate();
-  const [complaints, setComplaints] = useState([]);
-  const [user, setUser] = useState(null);
-
-  useEffect(() => {
-    // 1. Grab the active session from when you logged in
-    const session = JSON.parse(localStorage.getItem('civic_session'));
-    if (!session || session.type !== 'citizen') {
-      navigate('/login');
-      return;
-    }
-    setUser(session);
-    fetchComplaints(session.id);
-
-    // 2. REAL-TIME SUBSCRIPTION (Listens for updates from the Officer Dashboard)
-    const channel = supabase.channel('realtime-citizen')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'Complaints', filter: `CitizenID=eq.${session.id}` }, 
-      (payload) => {
-        fetchComplaints(session.id); // Refresh data instantly on any change
-      }).subscribe();
-
-    return () => { supabase.removeChannel(channel); };
-  }, [navigate]);
-
-  const fetchComplaints = async (citizenId) => {
-    const { data, error } = await supabase
-      .from('Complaints')
-      .select(`*, Departments (DepartmentName)`)
-      .eq('CitizenID', citizenId)
-      .order('SubmissionDate', { ascending: false });
-    
-    if (!error && data) setComplaints(data);
-  };
-
-  const handleLogout = () => {
-    localStorage.removeItem('civic_session');
-    navigate('/login');
-  };
+  const { profile: user, logout: handleLogout } = useProfile('citizen');
+  const { complaints } = useComplaints(Boolean(user));
 
   if (!user) return null; // Don't render until session is verified
 
@@ -94,9 +59,7 @@ export default function CitizenDashboard() {
                       {complaint.Status === 'Resolved' ? <CheckCircle2 className="w-3 h-3" /> : <AlertCircle className="w-3 h-3" />}
                       {complaint.Status}
                     </span>
-                    {complaint.UrgencyLevel === 'Urgent' && (
-                       <span className="bg-red-100 text-red-700 border border-red-200 px-2.5 py-0.5 rounded-md text-xs font-semibold">Urgent</span>
-                    )}
+                    <PriorityBadge level={complaint.UrgencyLevel} />
                   </div>
                   <h3 className="text-lg font-bold text-slate-800">{complaint.Description}</h3>
                   <div className="flex items-center gap-4 text-sm text-slate-500 mt-2 font-medium">
@@ -104,6 +67,7 @@ export default function CitizenDashboard() {
                     <span>ID: #CT-{complaint.ComplaintID}</span>
                     <span>{complaint.Departments?.DepartmentName}</span>
                   </div>
+                  <p className="text-xs text-slate-400 mt-2">{complaint.PriorityReason}</p>
                 </div>
               </div>
             ))

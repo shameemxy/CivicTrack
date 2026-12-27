@@ -1,45 +1,37 @@
-import React, { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useState } from 'react';
 import { ShieldAlert, LogOut, Activity, AlertOctagon, CheckCircle, BarChart3, Trash2 } from 'lucide-react';
-import { supabase } from '../../supabaseClient';
+import { api } from '../../lib/api';
+import { useComplaints, useProfile } from '../../lib/hooks';
+import PriorityBadge from '../../lib/PriorityBadge';
 
 export default function AdminDashboard() {
-  const navigate = useNavigate();
-  const [complaints, setComplaints] = useState([]);
-  const [stats, setStats] = useState({ total: 0, urgent: 0, resolved: 0 });
   const [activeView, setActiveView] = useState('global');
-
-  useEffect(() => {
-    fetchMasterData();
-    const channel = supabase.channel('realtime-admin')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'Complaints' }, () => fetchMasterData()).subscribe();
-    return () => { supabase.removeChannel(channel); };
-  }, []);
-
-  const fetchMasterData = async () => {
-    const { data, error } = await supabase.from('Complaints').select(`*, Departments (DepartmentName), Citizens (FullName, PhoneNumber)`).order('SubmissionDate', { ascending: false });
-    if (!error && data) {
-      setComplaints(data);
-      setStats({ total: data.length, urgent: data.filter(c => c.UrgencyLevel === 'Urgent').length, resolved: data.filter(c => c.Status === 'Resolved').length });
-    }
+  const { profile: admin, logout: handleLogout } = useProfile('admin', '/admin');
+  const { complaints, refresh } = useComplaints(Boolean(admin));
+  const stats = {
+    total: complaints.length,
+    urgent: complaints.filter(c => c.UrgencyLevel === 'Critical').length,
+    resolved: complaints.filter(c => c.Status === 'Resolved').length,
   };
 
   const masterDelete = async (complaintId) => {
     if(!window.confirm("MASTER OVERRIDE: Permanently delete this record?")) return;
-    await supabase.from('Complaints').delete().eq('ComplaintID', complaintId);
-    fetchMasterData();
+    try {
+      await api(`/api/complaints/${complaintId}`, { method: 'DELETE' });
+      refresh();
+    } catch (error) { alert("Delete Error: " + error.message); }
   };
-
-  const handleLogout = () => navigate('/admin');
 
   const deptMetrics = complaints.reduce((acc, curr) => {
     const dept = curr.Departments?.DepartmentName || 'Unknown';
     if (!acc[dept]) acc[dept] = { total: 0, resolved: 0, urgent: 0 };
     acc[dept].total += 1;
     if (curr.Status === 'Resolved') acc[dept].resolved += 1;
-    if (curr.UrgencyLevel === 'Urgent') acc[dept].urgent += 1;
+    if (curr.UrgencyLevel === 'Critical') acc[dept].urgent += 1;
     return acc;
   }, {});
+
+  if (!admin) return null;
 
   return (
     <div className="flex h-screen bg-slate-50 font-sans overflow-hidden">
@@ -79,7 +71,7 @@ export default function AdminDashboard() {
                 </div>
                 <div className="bg-white p-6 rounded-2xl border border-slate-100 flex items-center gap-4">
                   <div className="w-12 h-12 rounded-xl bg-red-50 text-red-600 flex items-center justify-center border border-red-100"><AlertOctagon className="w-6 h-6" /></div>
-                  <div><p className="text-sm font-medium text-slate-500">Urgent SLA Breaches</p><p className="text-2xl font-bold text-slate-800">{stats.urgent}</p></div>
+                  <div><p className="text-sm font-medium text-slate-500">Critical Priority</p><p className="text-2xl font-bold text-slate-800">{stats.urgent}</p></div>
                 </div>
                 <div className="bg-white p-6 rounded-2xl border border-slate-100 flex items-center gap-4">
                   <div className="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center border border-emerald-100"><CheckCircle className="w-6 h-6" /></div>
@@ -96,7 +88,7 @@ export default function AdminDashboard() {
                         <th className="px-6 py-4">ID</th>
                         <th className="px-6 py-4">Department</th>
                         <th className="px-6 py-4">Issue</th>
-                        <th className="px-6 py-4">Priority</th> {/* NEW COLUMN */}
+                        <th className="px-6 py-4">Priority</th>
                         <th className="px-6 py-4">Status</th>
                         <th className="px-6 py-4 text-right">Admin Action</th>
                       </tr>
@@ -108,10 +100,7 @@ export default function AdminDashboard() {
                           <td className="px-6 py-4">{c.Departments?.DepartmentName.split('(')[0]}</td>
                           <td className="px-6 py-4 max-w-xs truncate" title={c.Description}>{c.Description}</td>
                           <td className="px-6 py-4">
-                            {/* EXPLICIT PRIORITY BADGES */}
-                            {c.UrgencyLevel === 'Urgent' && <span className="bg-red-100 text-red-700 px-2.5 py-1 rounded-md text-xs font-bold border border-red-200">URGENT</span>}
-                            {c.UrgencyLevel === 'High' && <span className="bg-amber-100 text-amber-700 px-2.5 py-1 rounded-md text-xs font-bold border border-amber-200">HIGH</span>}
-                            {(c.UrgencyLevel === 'Standard' || !c.UrgencyLevel) && <span className="bg-blue-50 text-blue-700 px-2.5 py-1 rounded-md text-xs font-bold border border-blue-200">STANDARD</span>}
+                            <span title={c.PriorityReason}><PriorityBadge level={c.UrgencyLevel} /></span>
                           </td>
                           <td className="px-6 py-4">
                             <span className="bg-slate-100 px-2.5 py-1 rounded-md text-xs font-bold">{c.Status}</span>
@@ -139,7 +128,7 @@ export default function AdminDashboard() {
                     <div className="grid grid-cols-3 gap-2 pt-4 border-t border-slate-100">
                       <div className="text-center"><p className="text-xs text-slate-400 uppercase font-bold">Total</p><p className="text-lg font-bold text-slate-700">{data.total}</p></div>
                       <div className="text-center"><p className="text-xs text-emerald-500 uppercase font-bold">Resolved</p><p className="text-lg font-bold text-slate-700">{data.resolved}</p></div>
-                      <div className="text-center"><p className="text-xs text-red-400 uppercase font-bold">Urgent</p><p className="text-lg font-bold text-slate-700">{data.urgent}</p></div>
+                      <div className="text-center"><p className="text-xs text-red-400 uppercase font-bold">Critical</p><p className="text-lg font-bold text-slate-700">{data.urgent}</p></div>
                     </div>
                   </div>
                 </div>

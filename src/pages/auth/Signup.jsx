@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { supabase } from '../../supabaseClient';
+import { api } from '../../lib/api';
+import { authClient } from '../../lib/auth';
 
 export default function Signup() {
   const navigate = useNavigate();
-  const [formData, setFormData] = useState({ name: '', phone: '', password: '' });
+  const [formData, setFormData] = useState({ name: '', email: '', phone: '', password: '' });
   const [loading, setLoading] = useState(false);
 
   const handleSignup = async (e) => {
@@ -12,35 +13,16 @@ export default function Signup() {
     setLoading(true);
     
     try {
-      // Insert the new citizen into the Supabase database
-      // The keys MUST match your exact SQL column names (FullName, PhoneNumber, Password)
-      const { data, error } = await supabase
-        .from('Citizens')
-        .insert([
-          { 
-            FullName: formData.name, 
-            PhoneNumber: formData.phone, 
-            Password: formData.password 
-          }
-        ])
-        .select()
-        .single();
+      const { error } = await authClient.signUp.email({
+        email: formData.email.trim(),
+        password: formData.password,
+        name: formData.name.trim(),
+      });
+      if (error) throw new Error(error.message || 'Could not create the account');
 
-      if (error) {
-        // Handle specific database errors (like duplicate phone numbers)
-        if (error.code === '23505') {
-          throw new Error("This phone number is already registered.");
-        }
-        throw error;
-      }
-      
-      // Auto-login: Create the active session using the new database ID
-      localStorage.setItem('civic_session', JSON.stringify({ 
-        id: data.CitizenID, 
-        type: 'citizen', 
-        name: data.FullName 
-      }));
-      
+      // New accounts are always citizens; the server assigns the role.
+      await api('/api/me', { method: 'PUT', body: { full_name: formData.name, phone: formData.phone } });
+
       // Route immediately to the Citizen Dashboard
       navigate('/citizen');
       
@@ -75,6 +57,17 @@ export default function Signup() {
           </div>
           
           <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1.5">Email</label>
+            <input 
+              required 
+              type="email" 
+              className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all text-slate-800" 
+              placeholder="you@example.com"
+              onChange={e => setFormData({...formData, email: e.target.value})} 
+            />
+          </div>
+
+          <div>
             <label className="block text-sm font-medium text-slate-700 mb-1.5">Phone Number</label>
             <input 
               required 
@@ -90,8 +83,9 @@ export default function Signup() {
             <input 
               required 
               type="password" 
+              minLength={8}
               className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all text-slate-800" 
-              placeholder="Create a secure password"
+              placeholder="At least 8 characters"
               onChange={e => setFormData({...formData, password: e.target.value})} 
             />
           </div>

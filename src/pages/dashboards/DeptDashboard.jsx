@@ -1,56 +1,40 @@
-import React, { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useState } from 'react';
 import { LogOut, MapPin, User, CheckCircle2, Clock, XCircle, Trash2, Filter } from 'lucide-react';
-import { supabase } from '../../supabaseClient';
+import { api, apiBlob } from '../../lib/api';
+import { useComplaints, useProfile } from '../../lib/hooks';
+import PriorityBadge from '../../lib/PriorityBadge';
 
 export default function DeptDashboard() {
-  const navigate = useNavigate();
-  const [complaints, setComplaints] = useState([]);
-  const [officer, setOfficer] = useState(null);
   const [activeFilter, setActiveFilter] = useState('All'); 
-
-  useEffect(() => {
-    const session = JSON.parse(localStorage.getItem('civic_session'));
-    if (!session || session.type !== 'officer') return navigate('/login');
-    setOfficer(session);
-    fetchDeptComplaints(session.deptId);
-
-    const channel = supabase.channel('realtime-dept')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'Complaints', filter: `DepartmentID=eq.${session.deptId}` }, 
-      () => { fetchDeptComplaints(session.deptId); }).subscribe();
-
-    return () => { supabase.removeChannel(channel); };
-  }, [navigate]);
-
-  const fetchDeptComplaints = async (deptId) => {
-    const { data, error } = await supabase.from('Complaints')
-      .select(`*, Citizens (FullName, PhoneNumber)`)
-      .eq('DepartmentID', deptId)
-      .order('UrgencyLevel', { ascending: false }) 
-      .order('SubmissionDate', { ascending: false });
-    if (!error && data) setComplaints(data);
-  };
+  const { profile: officer, logout: handleLogout } = useProfile('officer');
+  const { complaints, refresh } = useComplaints(Boolean(officer));
 
   const updateStatus = async (complaintId, newStatus) => {
     try {
-      const { error } = await supabase.from('Complaints').update({ Status: newStatus }).eq('ComplaintID', complaintId);
-      if (error) throw error;
-      fetchDeptComplaints(officer.deptId);
+      await api(`/api/complaints/${complaintId}`, { method: 'PATCH', body: { status: newStatus } });
+      refresh();
     } catch (error) { alert("Update Error: " + error.message); }
   };
 
   const deleteComplaint = async (complaintId) => {
     if(!window.confirm("Are you sure you want to permanently delete this false complaint? This action cannot be undone.")) return;
     try {
-      const { error } = await supabase.from('Complaints').delete().eq('ComplaintID', complaintId);
-      if (error) throw error;
-      fetchDeptComplaints(officer.deptId);
+      await api(`/api/complaints/${complaintId}`, { method: 'DELETE' });
+      refresh();
     } catch (error) { alert("Delete Error: " + error.message); }
   };
 
-  const handleLogout = () => {
-    localStorage.removeItem('civic_session');
-    navigate('/login');
+  const viewEvidence = async (complaintId) => {
+    // The photo needs the access token, so fetch it first and show it from memory.
+    const tab = window.open('', '_blank');
+    try {
+      const url = URL.createObjectURL(await apiBlob(`/api/complaints/${complaintId}/photo`));
+      if (tab) tab.location = url;
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (error) {
+      tab?.close();
+      alert("Could not open the photo: " + error.message);
+    }
   };
 
   const displayedComplaints = activeFilter === 'All' ? complaints : complaints.filter(c => c.Status === activeFilter);
@@ -63,7 +47,7 @@ export default function DeptDashboard() {
         <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
           <h1 className="text-xl font-bold text-slate-800">Officer Portal</h1>
           <div className="flex items-center gap-6">
-            <span className="bg-blue-50 text-blue-700 px-3 py-1 rounded-md border border-blue-100 text-sm font-bold">{officer.name}</span>
+            <span className="bg-blue-50 text-blue-700 px-3 py-1 rounded-md border border-blue-100 text-sm font-bold">{officer.officerCode ? `${officer.name} (${officer.officerCode})` : officer.name}</span>
             <button onClick={handleLogout} className="flex items-center gap-2 text-red-600 hover:text-red-700 text-sm font-bold"><LogOut className="w-4 h-4" /> Logout</button>
           </div>
         </div>
@@ -87,31 +71,29 @@ export default function DeptDashboard() {
             <div className="bg-white p-8 text-center rounded-2xl border border-slate-200 text-slate-500">No grievances match this filter.</div>
           ) : (
             displayedComplaints.map(complaint => (
-              <div key={complaint.ComplaintID} className={`bg-white p-6 rounded-2xl border ${complaint.UrgencyLevel === 'Urgent' ? 'border-red-200 shadow-[0_4px_20px_rgba(239,68,68,0.1)]' : 'border-slate-200 shadow-sm'} flex flex-col lg:flex-row justify-between gap-6`}>
+              <div key={complaint.ComplaintID} className={`bg-white p-6 rounded-2xl border ${complaint.UrgencyLevel === 'Critical' ? 'border-red-200 shadow-[0_4px_20px_rgba(239,68,68,0.1)]' : 'border-slate-200 shadow-sm'} flex flex-col lg:flex-row justify-between gap-6`}>
                 
                 <div className="flex-1">
                   <div className="flex gap-2 mb-2">
                     {/* Status Badge */}
                     <span className="bg-slate-100 text-slate-600 px-2.5 py-0.5 rounded text-xs font-bold border border-slate-200">{complaint.Status}</span>
                     
-                    {/* NEW: Explicit Priority Badges for all levels */}
-                    {complaint.UrgencyLevel === 'Urgent' && <span className="bg-red-100 text-red-700 border border-red-200 px-2 py-0.5 rounded text-xs font-bold">URGENT PRIORITY</span>}
-                    {complaint.UrgencyLevel === 'High' && <span className="bg-amber-100 text-amber-700 border border-amber-200 px-2 py-0.5 rounded text-xs font-bold">HIGH PRIORITY</span>}
-                    {(complaint.UrgencyLevel === 'Standard' || !complaint.UrgencyLevel) && <span className="bg-blue-50 text-blue-700 border border-blue-200 px-2 py-0.5 rounded text-xs font-bold">STANDARD</span>}
+                    <PriorityBadge level={complaint.UrgencyLevel} />
                     
                     {/* Category Badge */}
                     <span className="bg-slate-100 text-slate-600 px-2 py-0.5 rounded text-xs font-bold uppercase hidden sm:inline-block">{complaint.Category}</span>
                   </div>
                   <p className="text-lg font-medium text-slate-800 mt-2">{complaint.Description}</p>
+                  <p className="text-xs text-slate-400 mt-1">{complaint.PriorityReason}</p>
                   
                   <div className="flex flex-wrap items-center gap-4 text-sm text-slate-500 mt-4">
                     <span className="flex items-center gap-1"><MapPin className="w-4 h-4" /> {complaint.IncidentLocation}</span>
                     <span className="flex items-center gap-1"><User className="w-4 h-4" /> {complaint.Citizens?.FullName} ({complaint.Citizens?.PhoneNumber})</span>
                   </div>
 
-                  {complaint.ImageURL && (
+                  {complaint.HasPhoto && (
                     <div className="mt-4 inline-block">
-                       <a href={complaint.ImageURL} target="_blank" rel="noopener noreferrer" className="bg-blue-50 text-blue-600 hover:bg-blue-100 px-3 py-1.5 rounded-lg text-sm font-medium inline-flex items-center gap-2">📸 View Attached Evidence</a>
+                       <button type="button" onClick={() => viewEvidence(complaint.ComplaintID)} className="bg-blue-50 text-blue-600 hover:bg-blue-100 px-3 py-1.5 rounded-lg text-sm font-medium inline-flex items-center gap-2">📸 View Attached Evidence</button>
                     </div>
                   )}
                 </div>
