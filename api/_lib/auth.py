@@ -26,7 +26,10 @@ def verify_token(token):
         algorithms=["EdDSA"],
         issuer=origin,
         audience=origin,
-        options={"require": ["exp", "sub", "iss", "aud"]},
+        # `iat` is informational: checking it rejects good tokens when this clock runs slow.
+        # Expiry is still enforced.
+        options={"require": ["exp", "sub", "iss", "aud"], "verify_iat": False},
+        leeway=10,
     )
 
 

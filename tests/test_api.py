@@ -55,9 +55,12 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["priority"], "Critical")
 
+    def test_small_clock_drift_is_tolerated(self):
+        self.assertEqual(self.preview(token(iat=int(time.time()) + 180)).status_code, 200)
+
     def test_bad_tokens(self):
         bad = {
-            "expired": token(exp=int(time.time()) - 5),
+            "expired": token(exp=int(time.time()) - 120),
             "wrong issuer": token(iss="https://evil.example.test"),
             "wrong audience": token(aud="https://evil.example.test"),
             "no expiry": token(exp=None),
